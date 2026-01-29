@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SmartResto | Premium Digital Menu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #020617; color: white; -webkit-tap-highlight-color: transparent; }
+        .glass { background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(15px); border: 1px solid rgba(255, 255, 255, 0.08); }
+        .active-category { background: #3b82f6; box-shadow: 0 0 25px rgba(59, 130, 246, 0.4); border-color: #60a5fa; color: white; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        /* Custom SweetAlert Style */
+        .swal2-popup { border-radius: 2.5rem !important; background: #0f172a !important; color: white !important; border: 1px solid rgba(255, 255, 255, 0.1); }
+        .swal2-title { font-weight: 800 !important; text-transform: uppercase; letter-spacing: -0.05em; }
+        .swal-input-custom { background: rgba(255,255,255,0.05) !important; border: 1px solid rgba(255,255,255,0.1) !important; color: white !important; border-radius: 1rem !important; }
+    </style>
+</head>
+<body class="min-h-screen pb-36">
+
+    <nav class="sticky top-0 z-50 glass px-5 py-4 flex justify-between items-center shadow-2xl">
+        <div onclick="window.location.reload()" class="cursor-pointer">
+            <h1 class="text-xl font-extrabold tracking-tighter text-blue-500 italic">SMART<span class="text-white">RESTO</span></h1>
+            <p class="text-[9px] text-gray-500 uppercase tracking-[0.2em] font-bold">Excellence Service</p>
+        </div>
+        <div onclick="toggleCartModal()" class="relative bg-blue-600/20 border border-blue-500/30 p-2.5 rounded-2xl cursor-pointer active:scale-90 transition-all">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+            </svg>
+            <span id="cart-count" class="absolute -top-1 -right-1 bg-blue-500 text-white text-[10px] w-5 h-5 flex items-center justify-center rounded-full font-bold border-2 border-[#020617]">0</span>
+        </div>
+    </nav>
+
+    <div class="px-6 mt-6">
+        <div class="glass flex items-center px-4 py-3 rounded-2xl border border-white/10 focus-within:border-blue-500/50 transition-all">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input type="text" id="search-input" oninput="handleSearch()" placeholder="Cari menu favorit..." class="bg-transparent border-none outline-none ml-3 w-full text-sm text-white placeholder-gray-500">
+        </div>
+    </div>
+
+    <div class="flex overflow-x-auto px-6 gap-3 no-scrollbar my-6 py-2">
+        <button onclick="filterAction('All', this)" class="category-btn active-category px-7 py-3 rounded-2xl whitespace-nowrap text-xs font-bold uppercase tracking-widest transition-all">All</button>
+        <button onclick="filterAction('Makanan', this)" class="category-btn glass px-7 py-3 rounded-2xl whitespace-nowrap text-xs font-bold uppercase tracking-widest text-gray-400 transition-all">Foods</button>
+        <button onclick="filterAction('Minuman', this)" class="category-btn glass px-7 py-3 rounded-2xl whitespace-nowrap text-xs font-bold uppercase tracking-widest text-gray-400 transition-all">Drinks</button>
+    </div>
+
+    <div id="menu-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 px-6">
+        </div>
+
+    <div class="fixed bottom-6 left-6 right-6 z-40">
+        <div class="glass rounded-[2.5rem] p-3 flex justify-between items-center shadow-2xl border-white/10">
+            <div class="pl-5">
+                <p class="text-[9px] text-blue-400 uppercase font-extrabold tracking-widest">Estimasi Total</p>
+                <p id="total-price" class="text-lg font-bold">Rp 0</p>
+            </div>
+            <button onclick="openCheckoutModal()" class="bg-blue-600 text-white px-8 py-4 rounded-[1.8rem] font-bold text-sm shadow-xl shadow-blue-600/20 active:scale-95 transition-all">
+                Pesan Sekarang
+            </button>
+        </div>
+    </div>
+
+    <div id="cart-modal" class="fixed inset-0 z-[60] hidden flex items-end justify-center">
+        <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="toggleCartModal()"></div>
+        <div class="glass w-full max-w-xl rounded-t-[3rem] p-8 transition-transform duration-300 translate-y-full" id="cart-content">
+            <div class="w-12 h-1.5 bg-gray-700 rounded-full mx-auto mb-6"></div>
+            <h3 class="text-xl font-bold mb-6 flex items-center gap-2">🛒 Keranjang Saya</h3>
+            <div id="cart-items-list" class="max-h-[50vh] overflow-y-auto space-y-4 mb-6 no-scrollbar">
+                </div>
+            <button onclick="toggleCartModal()" class="w-full py-4 rounded-2xl bg-white/5 border border-white/10 font-bold text-sm uppercase tracking-widest">Lanjut Belanja</button>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+
+        // Fungsi utama untuk proses checkout dengan input Nama + Meja
+        async function openCheckoutModal() {
+            // Cek apakah keranjang kosong dari app.js logic
+            if (typeof cart === 'undefined' || cart.length === 0) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'KERANJANG KOSONG',
+                    text: 'Pilih menu dulu sebelum memesan ya!',
+                    showConfirmButton: false,
+                    timer: 2000
+                });
+                return;
+            }
+
+            const { value: formValues } = await Swal.fire({
+                title: 'DATA PEMESAN',
+                html: `
+                    <div class="text-left space-y-4 p-2">
+                        <div>
+                            <label class="text-[10px] font-bold text-gray-500 uppercase ml-1">Atas Nama</label>
+                            <input id="swal-nama" class="swal-input-custom w-full p-4 mt-1 outline-none focus:border-blue-500 transition-all" placeholder="Contoh: Budi Santoso">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-bold text-gray-500 uppercase ml-1">Nomor Meja</label>
+                            <select id="swal-meja" class="swal-input-custom w-full p-4 mt-1 outline-none focus:border-blue-500 transition-all">
+                                ${Array.from({length: 20}, (_, i) => `<option value="${i+1}">Meja ${i+1}</option>`).join('')}
+                            </select>
+                        </div>
+                    </div>
+                `,
+                focusConfirm: false,
+                showCancelButton: true,
+                confirmButtonText: 'KIRIM PESANAN',
+                cancelButtonText: 'BATAL',
+                confirmButtonColor: '#2563eb',
+                preConfirm: () => {
+                    const nama = document.getElementById('swal-nama').value;
+                    const meja = document.getElementById('swal-meja').value;
+                    if (!nama) {
+                        Swal.showValidationMessage('Nama harus diisi!');
+                    }
+                    return { nama: nama, meja: meja };
+                }
+            });
+
+            if (formValues) {
+                // Panggil fungsi checkout yang ada di app.js
+                if (typeof checkout === "function") {
+                    checkout(formValues.meja, formValues.nama);
+                } else {
+                    console.error("Fungsi checkout di app.js tidak ditemukan!");
+                }
+            }
+        }
+    </script>
+    <script src="js/app.js"></script>
+</body>
+</html>

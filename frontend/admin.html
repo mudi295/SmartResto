@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Admin Control | SmartResto</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #020617; color: white; -webkit-tap-highlight-color: transparent; }
+        .glass { background: rgba(255, 255, 255, 0.02); backdrop-filter: blur(15px); border: 1px solid rgba(255, 255, 255, 0.08); }
+        
+        /* Custom scrollbar agar estetik */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: #020617; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
+
+        /* SweetAlert Styling yang lebih ramping untuk mobile */
+        .swal2-popup { border-radius: 1.5rem !important; background: #0f172a !important; color: white !important; width: 90% !important; max-width: 450px !important; }
+        .swal2-input, .swal2-select { 
+            background: rgba(255,255,255,0.05) !important; 
+            color: white !important; 
+            border: 1px solid rgba(255,255,255,0.1) !important; 
+            border-radius: 12px !important;
+            margin: 10px auto !important;
+            font-size: 14px !important;
+            height: 50px !important;
+        }
+
+        /* Responsive Table to Card */
+        @media (max-width: 768px) {
+            thead { display: none; }
+            tr { display: flex; flex-direction: column; margin-bottom: 1.5rem; padding: 1rem; border-radius: 1.5rem; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); }
+            td { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0 !important; border: none !important; }
+            td::before { content: attr(data-label); font-size: 10px; font-weight: 800; text-transform: uppercase; color: #64748b; tracking: 0.1em; }
+            .action-cell { justify-content: center !important; gap: 1rem; border-top: 1px solid rgba(255,255,255,0.05) !important; margin-top: 1rem !important; padding-top: 1rem !important; }
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-24">
+
+    <header class="sticky top-0 z-40 glass border-b border-white/5 px-6 py-5 flex justify-between items-center shadow-xl">
+        <div>
+            <h1 class="text-xl font-extrabold italic text-blue-500 tracking-tighter">ADMIN<span class="text-white">DASH</span></h1>
+        </div>
+        <div class="flex items-center gap-4 text-xs font-bold text-gray-400">
+             <span id="total-count-pill" class="bg-blue-600/20 text-blue-400 px-3 py-1.5 rounded-full border border-blue-500/20">0 Items</span>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-5 mt-8">
+        <div class="mb-8">
+            <h2 class="text-2xl font-bold">Halo, Kepala Toko 👋</h2>
+            <p class="text-gray-500 text-sm">Kelola menu restoran Anda dengan satu sentuhan.</p>
+        </div>
+
+        <div class="flex justify-between items-center mb-6">
+            <h3 class="text-xs font-black uppercase tracking-[0.2em] text-gray-500">Daftar Inventaris</h3>
+            <button onclick="openMenuModal()" class="bg-blue-600 hover:bg-blue-500 text-white p-3 md:px-6 md:py-3 rounded-2xl font-bold text-sm transition-all shadow-lg shadow-blue-600/20 active:scale-95 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4" /></svg>
+                <span class="hidden md:block">Tambah Baru</span>
+            </button>
+        </div>
+
+        <div class="glass rounded-[2rem] overflow-hidden">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-white/5">
+                    <tr class="text-[10px] uppercase tracking-widest text-gray-400">
+                        <th class="px-8 py-5">Produk</th>
+                        <th class="px-8 py-5">Kategori</th>
+                        <th class="px-8 py-5">Harga</th>
+                        <th class="px-8 py-5 text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="menu-table-body" class="divide-y divide-white/5">
+                    </tbody>
+            </table>
+        </div>
+    </main>
+
+    <button onclick="openMenuModal()" class="md:hidden fixed bottom-6 right-6 w-16 h-16 bg-blue-600 rounded-full shadow-2xl flex items-center justify-center text-white z-50 active:scale-90 transition-all border-4 border-white/10">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4" /></svg>
+    </button>
+
+    <script>
+        let menuData = [];
+
+        async function loadMenu() {
+            try {
+                const res = await fetch('/api/menu');
+                menuData = await res.json();
+                renderTable();
+            } catch (err) { console.error(err); }
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('menu-table-body');
+            document.getElementById('total-count-pill').innerText = `${menuData.length} Menu Items`;
+
+            tbody.innerHTML = menuData.map(item => `
+                <tr class="hover:bg-white/[0.01] transition-all">
+                    <td class="px-8 py-5" data-label="Produk">
+                        <div class="flex items-center gap-4">
+                            <img src="${item.gambar}" class="w-12 h-12 rounded-xl object-cover ring-1 ring-white/10">
+                            <span class="font-bold text-sm truncate max-w-[150px] md:max-w-none">${item.nama}</span>
+                        </div>
+                    </td>
+                    <td class="px-8 py-5" data-label="Kategori">
+                        <span class="text-[10px] font-extrabold uppercase bg-white/5 px-3 py-1.5 rounded-lg border border-white/10 text-gray-400">
+                            ${item.kategori}
+                        </span>
+                    </td>
+                    <td class="px-8 py-5 font-bold text-sm text-blue-400" data-label="Harga">
+                        Rp ${item.harga.toLocaleString()}
+                    </td>
+                    <td class="px-8 py-5 action-cell">
+                        <div class="flex justify-center gap-2">
+                            <button onclick='openMenuModal(${JSON.stringify(item)})' class="h-10 w-10 flex items-center justify-center rounded-xl bg-blue-500/10 text-blue-400 hover:bg-blue-600 hover:text-white transition-all">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                            </button>
+                            <button onclick="deleteItem(${item.id})" class="h-10 w-10 flex items-center justify-center rounded-xl bg-red-500/10 text-red-500 hover:bg-red-600 hover:text-white transition-all">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        async function openMenuModal(item = null) {
+            const isEdit = !!item;
+            const { value: formValues } = await Swal.fire({
+                title: isEdit ? 'Edit Menu' : 'Menu Baru',
+                html: `
+                    <div class="text-left px-2">
+                        <label class="text-[10px] font-bold text-gray-500 uppercase ml-1">Nama Produk</label>
+                        <input id="m-nama" class="swal2-input" placeholder="Misal: Kopi Susu" value="${isEdit ? item.nama : ''}">
+                        
+                        <label class="text-[10px] font-bold text-gray-500 uppercase ml-1">Harga (Rupiah)</label>
+                        <input id="m-harga" type="number" class="swal2-input" placeholder="Misal: 25000" value="${isEdit ? item.harga : ''}">
+                        
+                        <label class="text-[10px] font-bold text-gray-500 uppercase ml-1">Kategori</label>
+                        <select id="m-kategori" class="swal2-select w-full" style="display: flex; width: 100%; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); padding: 0 15px;">
+                            <option value="Makanan" ${isEdit && item.kategori === 'Makanan' ? 'selected' : ''}>Makanan</option>
+                            <option value="Minuman" ${isEdit && item.kategori === 'Minuman' ? 'selected' : ''}>Minuman</option>
+                            <option value="Desserts" ${isEdit && item.kategori === 'Desserts' ? 'selected' : ''}>Desserts</option>
+                        </select>
+                        
+                        <label class="text-[10px] font-bold text-gray-500 uppercase ml-1 mt-3">Link Gambar</label>
+                        <input id="m-gambar" class="swal2-input" placeholder="URL Gambar Unsplash" value="${isEdit ? item.gambar : ''}">
+                    </div>
+                `,
+                showCancelButton: true,
+                confirmButtonText: isEdit ? 'Simpan Update' : 'Tambah Menu',
+                confirmButtonColor: '#2563eb',
+                cancelButtonText: 'Batal',
+                preConfirm: () => {
+                    const nama = document.getElementById('m-nama').value;
+                    const harga = document.getElementById('m-harga').value;
+                    if (!nama || !harga) return Swal.showValidationMessage('Nama & Harga wajib diisi!');
+                    return {
+                        nama: nama,
+                        harga: harga,
+                        kategori: document.getElementById('m-kategori').value,
+                        gambar: document.getElementById('m-gambar').value
+                    }
+                }
+            });
+
+            if (formValues) {
+                const url = isEdit ? `/api/menu/${item.id}` : '/api/menu';
+                const method = isEdit ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(formValues)
+                });
+                if (res.ok) {
+                    Swal.fire({ icon: 'success', title: 'Berhasil!', toast: true, position: 'top', showConfirmButton: false, timer: 1500, background: '#1e293b', color: '#fff' });
+                    loadMenu();
+                }
+            }
+        }
+
+        async function deleteItem(id) {
+            const res = await Swal.fire({
+                title: 'Hapus Menu?',
+                text: "Menu tidak dapat dikembalikan!",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                cancelButtonText: 'Batal',
+                confirmButtonText: 'Ya, Hapus!'
+            });
+            if (res.isConfirmed) {
+                const del = await fetch(`/api/menu/${id}`, { method: 'DELETE' });
+                if (del.ok) { loadMenu(); }
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', loadMenu);
+    </script>
+</body>
+</html>

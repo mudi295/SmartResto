@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kitchen Terminal Pro | SmartResto</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    
+    <style>
+        body { background: #020617; color: white; font-family: 'Plus Jakarta Sans', sans-serif; overflow-x: hidden; }
+        .glass { background: rgba(255, 255, 255, 0.02); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.08); }
+        .order-card { transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+        
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .new-order-anim { animation: slideUp 0.5s ease-out; border-top: 4px solid #3b82f6 !important; }
+        
+        .order-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1.5rem; }
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
+        
+        .modal { transition: opacity 0.3s ease, visibility 0.3s ease; }
+        .modal:not(.active) { opacity: 0; visibility: hidden; pointer-events: none; }
+    </style>
+</head>
+<body class="p-4 md:p-10 custom-scroll">
+    
+    <header class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 mb-12">
+        <div>
+            <div class="flex items-center gap-3 mb-2">
+                <span class="bg-blue-600 p-2 rounded-lg text-xl shadow-lg shadow-blue-600/20">👨‍🍳</span>
+                <h1 class="text-3xl font-black tracking-tighter italic">KITCHEN<span class="text-blue-500 text-normal">PRO</span></h1>
+            </div>
+            <div class="flex items-center gap-3 text-gray-500 text-xs font-bold tracking-widest ml-12">
+                <span id="status-dot" class="h-2 w-2 rounded-full bg-green-500 animate-pulse"></span>
+                LIVE ORDER MONITORING
+            </div>
+        </div>
+
+        <div class="flex items-center gap-4 bg-white/5 p-2 rounded-2xl border border-white/5">
+            <button onclick="openHistory()" class="px-6 py-2.5 bg-white/5 hover:bg-white/10 rounded-xl text-xs font-black tracking-widest transition-all border border-white/10">
+                📜 RIWAYAT
+            </button>
+            <div class="px-4 py-2 text-right border-l border-white/10">
+                <p class="text-[10px] text-gray-500 font-black uppercase">Local Time</p>
+                <p id="clock" class="text-sm font-bold text-blue-400">00:00:00</p>
+            </div>
+        </div>
+    </header>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-12">
+        <div class="glass p-6 rounded-[2rem] border-blue-500/20">
+            <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest mb-1">Total Pesanan Selesai</p>
+            <div class="flex items-baseline gap-2">
+                <h2 id="total-done-count" class="text-4xl font-black">0</h2>
+                <span class="text-xs text-blue-500 font-bold uppercase">Orders</span>
+            </div>
+        </div>
+        <div class="glass p-6 rounded-[2rem] border-green-500/20">
+            <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest mb-1">Total Pemasukan</p>
+            <h2 id="total-revenue-sum" class="text-3xl font-black text-green-400">Rp 0</h2>
+        </div>
+        <div class="glass p-6 rounded-[2rem] border-white/5">
+            <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest mb-1">Antrean Saat Ini</p>
+            <h2 id="active-queue-count" class="text-3xl font-black text-white">0</h2>
+        </div>
+    </div>
+
+    <div id="order-list" class="order-grid"></div>
+
+    <div id="empty-state" class="hidden flex flex-col items-center justify-center py-40 opacity-30">
+        <img src="https://cdn-icons-png.flaticon.com/512/5058/5058432.png" class="w-24 grayscale mb-6">
+        <p class="font-black uppercase tracking-[0.3em] text-sm">No Pending Orders</p>
+    </div>
+
+    <div id="history-modal" class="modal fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/80 backdrop-blur-md" onclick="closeHistory()"></div>
+        <div class="glass w-full max-w-4xl max-h-[80vh] rounded-[3rem] z-10 overflow-hidden flex flex-col border-white/10">
+            <div class="p-8 border-b border-white/5 flex justify-between items-center bg-white/5">
+                <h2 class="text-2xl font-black italic tracking-tighter">RIWAYAT <span class="text-blue-500">PENJUALAN</span></h2>
+                <button onclick="closeHistory()" class="h-10 w-10 flex items-center justify-center rounded-full hover:bg-white/10 transition-all">✕</button>
+            </div>
+            <div id="history-content" class="p-6 overflow-y-auto custom-scroll flex-1 space-y-4"></div>
+        </div>
+    </div>
+
+    <audio id="notifSound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3" preload="auto"></audio>
+
+    <script>
+        const socket = io();
+        let activeOrders = [];
+
+        setInterval(() => {
+            document.getElementById('clock').innerText = new Date().toLocaleTimeString('id-ID');
+        }, 1000);
+
+        async function loadData() {
+            await loadOrders();
+            await updateGlobalStats();
+        }
+
+        async function loadOrders() {
+            try {
+                const res = await fetch('/api/orders/active');
+                activeOrders = await res.json();
+                renderAll();
+            } catch (err) { console.error(err); }
+        }
+
+        async function updateGlobalStats() {
+            try {
+                const res = await fetch('/api/stats/summary');
+                const data = await res.json();
+                document.getElementById('total-done-count').innerText = data.total_orders;
+                document.getElementById('total-revenue-sum').innerText = `Rp ${data.total_revenue.toLocaleString()}`;
+                document.getElementById('active-queue-count').innerText = activeOrders.length;
+            } catch (err) { console.error(err); }
+        }
+
+        function renderAll() {
+            const container = document.getElementById('order-list');
+            const empty = document.getElementById('empty-state');
+            container.innerHTML = "";
+            
+            if (activeOrders.length === 0) {
+                empty.classList.remove('hidden');
+            } else {
+                empty.classList.add('hidden');
+                activeOrders.forEach(order => createOrderCard(order, false));
+            }
+            document.getElementById('active-queue-count').innerText = activeOrders.length;
+        }
+
+        function createOrderCard(data, isNew = true) {
+            const card = document.createElement('div');
+            card.className = `glass order-card p-6 rounded-[2.5rem] flex flex-col justify-between border-white/5 ${isNew ? 'new-order-anim shadow-2xl shadow-blue-500/10' : ''}`;
+            card.id = `order-${data.id}`;
+            const waktu = new Date(data.waktu).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            card.innerHTML = `
+                <div>
+                    <div class="flex justify-between items-start mb-6">
+                        <div>
+                            <span class="bg-blue-600 text-white text-[10px] px-3 py-1 rounded-lg font-black italic">#ORD-${data.id}</span>
+                            <div class="text-sm text-blue-400 font-bold mt-1 uppercase">A/N: ${data.nama_pelanggan || '-'}</div>
+                            <div class="mt-1 text-2xl font-black text-white  uppercase tracking-tighter">MEJA : ${data.meja}</div>
+                        </div>
+                        <span class="text-[10px] text-gray-500 font-bold bg-white/5 px-2 py-1 rounded-md uppercase tracking-tighter">${waktu}</span>
+                    </div>
+                    <div class="space-y-3 mb-8">
+                        ${data.items.map(item => `
+                            <div class="flex justify-between items-center group">
+                                <div class="flex items-center gap-3">
+                                    <div class="h-2 w-2 rounded-full bg-blue-500"></div>
+                                    <span class="text-sm text-gray-200 font-bold">${item.nama}</span>
+                                </div>
+                                <span class="text-[10px] font-black text-gray-400 bg-white/5 px-2 py-1 rounded-lg uppercase">x${item.qty || 1}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                <div class="pt-5 border-t border-white/5">
+                    <div class="flex justify-between items-center mb-6">
+                        <span class="text-[10px] text-gray-500 font-black uppercase">Grand Total</span>
+                        <span class="text-xl font-black text-green-400 tracking-tighter">Rp ${data.total_harga.toLocaleString()}</span>
+                    </div>
+                    <button onclick="finishOrder(${data.id})" class="w-full bg-white text-black hover:bg-blue-600 hover:text-white py-4 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all active:scale-95 shadow-xl">
+                        Selesaikan Pesanan
+                    </button>
+                </div>
+            `;
+            
+            const container = document.getElementById('order-list');
+            if (isNew) container.prepend(card);
+            else container.appendChild(card);
+        }
+
+        async function finishOrder(id) {
+            const res = await Swal.fire({
+                title: 'SUDAH DISAJIKAN?',
+                text: "Pesanan akan dipindah ke riwayat.",
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#2563eb',
+                confirmButtonText: 'YA, SELESAI',
+                background: '#0f172a',
+                color: '#fff'
+            });
+
+            if (res.isConfirmed) {
+                const response = await fetch(`/api/orders/finish/${id}`, { method: 'PUT' });
+                if (response.ok) {
+                    activeOrders = activeOrders.filter(o => o.id !== id);
+                    const card = document.getElementById(`order-${id}`);
+                    card.style.transform = "scale(0.8) translateY(-30px)";
+                    card.style.opacity = "0";
+                    setTimeout(() => {
+                        renderAll();
+                        updateGlobalStats();
+                    }, 400);
+                }
+            }
+        }
+
+        async function openHistory() {
+            const modal = document.getElementById('history-modal');
+            const content = document.getElementById('history-content');
+            modal.classList.add('active');
+            content.innerHTML = '<p class="text-center py-10 opacity-50 font-bold">Memuat riwayat...</p>';
+
+            try {
+                const res = await fetch('/api/orders/history');
+                const history = await res.json();
+                
+                if (history.length === 0) {
+                    content.innerHTML = '<p class="text-center py-10 opacity-50 font-bold uppercase tracking-widest">Belum ada riwayat</p>';
+                    return;
+                }
+
+                content.innerHTML = history.map(h => `
+                    <div class="glass p-5 rounded-3xl flex justify-between items-center border-white/5">
+                        <div class="flex gap-4 items-center">
+                            <div class="h-12 w-12 rounded-2xl bg-green-500/10 flex items-center justify-center text-green-500 font-black text-xs">DONE</div>
+                            <div>
+                                <p class="text-xs text-gray-500 font-bold tracking-tighter">#ORD-${h.id} • MEJA ${h.meja} • A/N: ${h.nama_pelanggan || '-'}</p>
+                                <p class="text-sm font-bold text-white">${h.items.map(i => i.nama).join(', ')}</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-sm font-black text-green-400 italic">Rp ${h.total_harga.toLocaleString()}</p>
+                            <p class="text-[10px] text-gray-600 font-bold uppercase">${new Date(h.waktu).toLocaleDateString()}</p>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) { console.error(err); }
+        }
+
+        function closeHistory() {
+            document.getElementById('history-modal').classList.remove('active');
+        }
+
+        socket.on('order_masuk', (data) => {
+            const sound = document.getElementById('notifSound');
+            sound.play().catch(() => {});
+            activeOrders.unshift(data);
+            renderAll();
+            updateGlobalStats();
+            Swal.fire({
+                title: 'PESANAN BARU!',
+                text: `Meja ${data.meja} (${data.nama_pelanggan}) memesan sesuatu`,
+                toast: true, position: 'top-end', timer: 4000, showConfirmButton: false, background: '#2563eb', color: '#fff'
+            });
+        });
+
+        document.addEventListener('DOMContentLoaded', loadData);
+    </script>
+</body>
+</html>
